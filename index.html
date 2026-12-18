@@ -130,6 +130,7 @@ ul.tl li.drg{background:#ffffff2a;box-shadow:0 8px 24px #0008;position:relative;
 .plc .mos{aspect-ratio:1;border-radius:12px;overflow:hidden;display:grid;grid-template-columns:1fr 1fr;background:color-mix(in srgb,var(--c2) 60%,#000);margin-bottom:10px}
 .plc .mos img{width:100%;height:100%;object-fit:cover}
 .plc .mos.one{grid-template-columns:1fr}
+.favc{place-items:center;background:linear-gradient(135deg,#ff5d7a,#7a1f3d)!important}.favc svg{width:46%;height:46%;fill:#fff}
 .plc b{display:block;font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .plc span{color:var(--soft);font-size:14px}
 .plnew{border:2px dashed var(--line);background:none;display:grid;place-items:center;min-height:180px;font-weight:700;font-size:17px}
@@ -137,6 +138,7 @@ ul.tl li.drg{background:#ffffff2a;box-shadow:0 8px 24px #0008;position:relative;
 #plHead h3{font-size:30px;flex:1 1 100%;overflow-wrap:anywhere;order:2}
 #plHead .back{order:1}
 #plHead .acts{order:3;display:flex;gap:8px;flex-wrap:wrap}
+#plHead [hidden],#dir[hidden],#dMore[hidden]{display:none}
 </style>
   <section id="v-pls" hidden>
     <div id="plList"><div id="plGrid"></div></div>
@@ -144,7 +146,7 @@ ul.tl li.drg{background:#ffffff2a;box-shadow:0 8px 24px #0008;position:relative;
       <div id="plHead"><button class="back pill" data-act="plback">← Playlists</button><h3 id="plName"></h3><div class="acts"><button class="pill on" data-act="plplay">▶ Lire</button><button class="pill" data-act="plshuf">Aléatoire</button><button class="pill" data-act="pledit">Modifier</button><button class="pill" data-act="pldel">Supprimer</button></div></div>
       <ul id="plt" class="tl"></ul>
       <div id="pltEmpty" class="empty">Playlist vide. Touche « Modifier » pour choisir des titres.</div>
-      <p class="note">Maintiens la poignée ≡ et fais glisser pour changer l'ordre.</p>
+      <p class="note" id="plDragNote">Maintiens la poignée ≡ et fais glisser pour changer l'ordre.</p>
     </div>
   </section>
 
@@ -199,7 +201,7 @@ ul.tl li .add.on{opacity:.5}
     </div>
     <div class="card"><h3>Effets audio</h3>
       <label class="sw"><span>Activer égaliseur, fondu et pulsation<small>Sur iPhone, les effets se mettent en pause quand tu quittes l'appli : la musique continue sans eux. Si le son se coupe quand même, désactive ceci.</small></span><input id="fx" type="checkbox" checked></label>
-      <p class="note">Version 4</p>
+      <p class="note">Version 5</p>
     </div>
   </section>
 </main>
@@ -293,20 +295,24 @@ function renderLib(){
   $('favOnly').classList.toggle('on',S.favOnly);$('favOnly').setAttribute('aria-pressed',S.favOnly);
   $('libNote').textContent=S.sort==='perso'?'Maintiens la poignée ≡ et fais glisser pour réorganiser.':'Tes titres restent sur ton appareil, rien n\'est envoyé en ligne.';
 }
+const FAV='__fav';
+const favKeys=()=>Object.keys(S.fav).filter(k=>Lib.has(k)).sort((a,b)=>(S.fav[b]||0)-(S.fav[a]||0));
+const getPl=id=>id===FAV?{id:FAV,name:'Favoris',ids:favKeys(),auto:true}:S.pl.find(x=>x.id===id);
+function toggleFav(k){if(!k)return;S.fav[k]?delete S.fav[k]:S.fav[k]=Date.now();save();if(ctxPl===FAV){queue=favKeys().concat(queue.filter(x=>!S.fav[x]&&x===curKey));mkOrder()}show();renderAll()}
 function renderPls(){
-  if(openPl&&!S.pl.find(p=>p.id===openPl))openPl=null;
+  if(openPl&&!getPl(openPl))openPl=null;
   $('plList').hidden=!!openPl;$('plOne').hidden=!openPl;
   if(!openPl){
-    $('plGrid').innerHTML=`<button class="plc plnew" data-act="plnew">+ Nouvelle playlist</button>`+S.pl.map(p=>{
+    $('plGrid').innerHTML=`<button class="plc plnew" data-act="plnew">+ Nouvelle playlist</button>`+[getPl(FAV),...S.pl].map(p=>{if(p.auto){const n=p.ids.length;return`<button class="plc" data-act="plopen" data-p="${FAV}"><div class="mos one favc">${ICON_H}</div><b>Favoris</b><span>${n} titre${n>1?'s':''}</span></button>`}
       const arts=p.ids.map(k=>Lib.get(k)).filter(t=>t&&t.art).slice(0,4).map(t=>t.art);
       const mos=arts.length>=4?arts.map(a=>`<img src="${esc(a)}" alt="">`).join(''):arts.length?`<img src="${esc(arts[0])}" alt="">`:'';
       const n=p.ids.filter(k=>Lib.has(k)).length;
       return`<button class="plc" data-act="plopen" data-p="${esc(p.id)}"><div class="mos${arts.length<4?' one':''}">${mos}</div><b>${esc(p.name)}</b><span>${n} titre${n>1?'s':''}</span></button>`}).join('');
   }else{
-    const p=S.pl.find(p=>p.id===openPl);
+    const p=getPl(openPl);document.querySelectorAll('[data-act=pledit],[data-act=pldel]').forEach(b=>b.hidden=!!p.auto);
     $('plName').textContent=p.name;
     const ks=p.ids.filter(k=>Lib.has(k));
-    $('plt').innerHTML=ks.map(k=>row(k,true,'Retirer de la playlist')).join('');
+    $('plt').innerHTML=ks.map(k=>row(k,!p.auto,p.auto?'Retirer des favoris':'Retirer de la playlist')).join('');$('pltEmpty').textContent=p.auto?'Aucun favori pour l\'instant. Touche le cœur d\'un titre pour l\'ajouter ici.':'Playlist vide. Touche « Modifier » pour choisir des titres.';$('plDragNote').hidden=!!p.auto;
     $('pltEmpty').style.display=ks.length?'none':'block';
   }
 }
@@ -529,14 +535,15 @@ function dragList(ul,done){
   });
 }
 dragList($('lib'),ks=>{S.order=ks;normOrder();if(!ctxPl&&S.sort==='perso')setQueue(libView(),null);renderLib()});
-dragList($('plt'),ks=>{const p=S.pl.find(x=>x.id===openPl);if(!p)return;const rest=p.ids.filter(k=>!Lib.has(k));p.ids=ks.concat(rest);save();if(ctxPl===p.id)setQueue(p.ids,p.id);renderPls()});
+dragList($('plt'),ks=>{const p=S.pl.find(x=>x.id===openPl);if(!p)return renderPls();const rest=p.ids.filter(k=>!Lib.has(k));p.ids=ks.concat(rest);save();if(ctxPl===p.id)setQueue(p.ids,p.id);renderPls()});
 
 /* ---------- clics ---------- */
 async function onList(e,inPl){
   const li=e.target.closest('li');if(!li)return;const k=li.dataset.k;const act=e.target.closest('[data-act]');
   if(e.target.closest('.h'))return;
-  if(act&&act.dataset.act==='fav'){S.fav[k]?delete S.fav[k]:S.fav[k]=1;save();renderAll();$('curFav').classList.toggle('on',!!S.fav[curKey]);return}
+  if(act&&act.dataset.act==='fav'){toggleFav(k);return}
   if(act&&act.dataset.act==='rm'){
+    if(inPl&&openPl===FAV){toggleFav(k);return}
     if(inPl){const p=S.pl.find(x=>x.id===openPl);p.ids=p.ids.filter(x=>x!==k);save();if(ctxPl===p.id)setQueue(p.ids,p.id);renderPls();return}
     const t=Lib.get(k);if(!await ask(`Supprimer « ${t.title} » de ta bibliothèque ?`,'Supprimer'))return;
     tx('readwrite',st=>st.delete(Number(k)));URL.revokeObjectURL(t.url);Lib.delete(k);delete S.fav[k];S.pl.forEach(p=>p.ids=p.ids.filter(x=>x!==k));normOrder();
@@ -544,18 +551,18 @@ async function onList(e,inPl){
     renderAll();return;
   }
   if(k===curKey){toggle();return}
-  if(inPl){const p=S.pl.find(x=>x.id===openPl);setQueue(p.ids.filter(x=>Lib.has(x)),p.id)}else setQueue(libView(),null);
+  if(inPl){const p=getPl(openPl);setQueue(p.ids.filter(x=>Lib.has(x)),p.id)}else setQueue(libView(),null);
   load(k);
 }
 $('lib').onclick=e=>onList(e,false);
 $('plt').onclick=e=>onList(e,true);
 $('v-pls').addEventListener('click',async e=>{
-  const b=e.target.closest('[data-act]');if(!b||b.closest('li'))return;const a=b.dataset.act;const p=S.pl.find(x=>x.id===openPl);
+  const b=e.target.closest('[data-act]');if(!b||b.closest('li'))return;const a=b.dataset.act;const p=getPl(openPl);
   if(a==='plnew')editPl(null);
   else if(a==='plopen'){openPl=b.dataset.p;renderPls();scrollTo({top:$('tabs').offsetTop})}
   else if(a==='plback'){openPl=null;renderPls()}
-  else if(a==='pledit')editPl(openPl);
-  else if(a==='pldel'&&p){if(await ask(`Supprimer la playlist « ${p.name} » ? Les titres restent dans ta bibliothèque.`,'Supprimer')){S.pl=S.pl.filter(x=>x!==p);openPl=null;save();renderPls()}}
+  else if(a==='pledit'&&p&&!p.auto)editPl(openPl);
+  else if(a==='pldel'&&p&&!p.auto){if(await ask(`Supprimer la playlist « ${p.name} » ? Les titres restent dans ta bibliothèque.`,'Supprimer')){S.pl=S.pl.filter(x=>x!==p);openPl=null;save();renderPls()}}
   else if((a==='plplay'||a==='plshuf')&&p){const ks=p.ids.filter(k=>Lib.has(k));if(!ks.length)return;S.shuf=a==='plshuf';$('shuf').classList.toggle('on',S.shuf);save();curKey=null;setQueue(ks,p.id);load(order[0])}
 });
 $('tabs').onclick=e=>{const b=e.target.closest('[data-tab]');if(!b)return;tab=b.dataset.tab;
@@ -571,7 +578,7 @@ $('shuf').onclick=()=>{S.shuf=!S.shuf;save();$('shuf').classList.toggle('on',S.s
 const REP={off:['all','tout'],all:['one','un titre'],one:['off','non']};
 const setRep=()=>{const b=$('rep');b.dataset.m=S.rep;b.classList.toggle('on',S.rep!=='off');b.setAttribute('aria-label','Répéter : '+{off:'non',all:'tout',one:'un titre'}[S.rep])};
 $('rep').onclick=()=>{S.rep=REP[S.rep][0];save();setRep()};
-$('curFav').onclick=()=>{if(!curKey)return;S.fav[curKey]?delete S.fav[curKey]:S.fav[curKey]=1;save();show();renderAll()};
+$('curFav').onclick=()=>toggleFav(curKey);
 $('volr').value=S.vol;$('volr').oninput=e=>{S.vol=+e.target.value;save();applyVol()};
 let seeking=false;
 $('seek').oninput=()=>{seeking=true;$('cur').textContent=fmt($('seek').value/1000*cur().duration)};
